@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.gitignore
+db/*.db
+db/*.db-journal
+*.md
+!prisma/
+docker-compose*
+Dockerfile
+.dockerignore
+*.log
+.env.local
+.env.*.local

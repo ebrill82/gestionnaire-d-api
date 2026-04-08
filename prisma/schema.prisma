@@ -1,0 +1,196 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ─── Users ───────────────────────────────────────────────────────────────────
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique
+  name              String?
+  image             String?
+  password          String
+  role              String    @default("USER") // USER, ADMIN, SUPERADMIN
+  tokensUsed        Int       @default(0)
+  tokensQuota       Int       @default(10000)
+  apisCount         Int       @default(0)
+  // IBM Cloud Private
+  ibmAccountId      String?   @unique
+  ibmAccessToken    String?
+  ibmRefreshToken   String?
+  ibmConnected      Boolean   @default(false)
+  ibmSyncAt         DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  favorites         Favorite[]
+  apiEntries        ApiEntry[]
+  conversations     Conversation[]
+  tokenUsages       TokenUsage[]
+}
+
+// ─── API Entries ─────────────────────────────────────────────────────────────
+
+model ApiEntry {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  baseUrl     String?
+  openApiSpec String?
+  codeSnippet String?
+  sourceType  String   @default("url")
+  category    String   @default("uncategorized")
+  language    String?
+  status      String   @default("pending")
+  version     String?
+  officialUrl String?
+  repoUrl     String?
+  isFree      Boolean  @default(true)
+
+  // Scores
+  maturityScore      Int     @default(0)
+  qualityScore       Int     @default(0)
+  performanceScore   Int     @default(0)
+
+  // Analysis metadata
+  endpointCount      Int     @default(0)
+  hasRateLimit       Boolean @default(false)
+  hasPagination      Boolean @default(false)
+  hasWebhooks        Boolean @default(false)
+  hasAuth            Boolean @default(false)
+  authTypes          String?
+  documentationScore Int     @default(0)
+  analysisRaw        String?
+
+  // IBM sync
+  ibmAccountId       String?
+  ibmSynced          Boolean @default(false)
+
+  // Timestamps
+  lastAnalyzedAt DateTime @default(now())
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relations
+  userId           String?
+  user             User?           @relation(fields: [userId], references: [id])
+  analysisResults  AnalysisResult[]
+  tags             Tag[]
+  favorites        Favorite[]
+  notes            ApiNote[]
+}
+
+// ─── Analysis Results ────────────────────────────────────────────────────────
+
+model AnalysisResult {
+  id               String   @id @default(cuid())
+  apiEntryId       String
+  version          Int      @default(1)
+  category         String?
+  summary          String?
+  strengths        String?
+  weaknesses       String?
+  tags             String?
+  snippets         String?
+  recommendations  String?
+  rawLlmResponse   String?
+  createdAt        DateTime @default(now())
+
+  apiEntry ApiEntry @relation(fields: [apiEntryId], references: [id], onDelete: Cascade)
+}
+
+// ─── Tags ────────────────────────────────────────────────────────────────────
+
+model Tag {
+  id        String   @id @default(cuid())
+  name      String
+  color     String   @default("#10b981")
+  createdAt DateTime @default(now())
+
+  apiEntries ApiEntry[]
+}
+
+// ─── Favorites ───────────────────────────────────────────────────────────────
+
+model Favorite {
+  id         String   @id @default(cuid())
+  userId     String?
+  apiEntryId String
+  createdAt  DateTime @default(now())
+
+  user     User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  apiEntry ApiEntry @relation(fields: [apiEntryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, apiEntryId])
+}
+
+// ─── Notes ───────────────────────────────────────────────────────────────────
+
+model ApiNote {
+  id         String   @id @default(cuid())
+  apiEntryId String
+  content    String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  apiEntry ApiEntry @relation(fields: [apiEntryId], references: [id], onDelete: Cascade)
+}
+
+// ─── Conversations (Vodi Chat) ──────────────────────────────────────────────
+
+model Conversation {
+  id        String    @id @default(cuid())
+  userId    String?
+  user      User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String    @default("Nouvelle conversation")
+  agent     String    @default("Vodi")
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  messages Message[]
+}
+
+// ─── Messages ────────────────────────────────────────────────────────────────
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  role           String       // "user" | "assistant"
+  content        String
+  metadata       String?      // JSON blob for API analysis results, etc.
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+// ─── Token Usage ─────────────────────────────────────────────────────────────
+
+model TokenUsage {
+  id        String   @id @default(cuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokens    Int
+  action    String   // "api_analysis", "search", "chat", "discovery", "ibm_sync"
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+// ─── IBM Sync Logs ───────────────────────────────────────────────────────────
+
+model IbmSyncLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String   // "connect", "sync_accounts", "import_api", "error"
+  status    String   @default("pending") // pending, success, error
+  details   String?  // JSON blob
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}

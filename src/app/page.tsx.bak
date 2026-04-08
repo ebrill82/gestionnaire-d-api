@@ -1,0 +1,205 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react";
+import { AnimatePresence, motion, type Variants } from "framer-motion";
+import { useUiStore } from "@/stores/index";
+import { Header } from "@/components/layout/header";
+import { Footer } from "@/components/layout/footer";
+import LandingPage from "@/components/landing/landing-page";
+import DashboardStats from "@/components/dashboard/dashboard-stats";
+import ApiLibraryGrid from "@/components/library/api-library-grid";
+import ApiDetail from "@/components/library/api-detail";
+import ApiSubmitForm from "@/components/submit/api-submit-form";
+import DiscoveryPanel from "@/components/discover/discovery-panel";
+import AdminDashboard from "@/components/dashboard/admin-dashboard";
+import VodiChat from "@/components/vodi/vodi-chat";
+import IbmCloudPanel from "@/components/ibm/ibm-cloud-panel";
+import LoginModal from "@/components/auth/login-modal";
+import { Loader2, Shield, Cloud } from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+const pageVariants: Variants = {
+  initial: { opacity: 1, y: 0 },
+  animate: {
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.3, ease: [0.25, 0.46, 0.45, 0.94] as const },
+  },
+  exit: { opacity: 0, y: -8, transition: { duration: 0.2 } },
+};
+
+export default function HomePage() {
+  const { data: session, status } = useSession();
+  const { appMode, setAppMode, activeTab, selectedApiId, setSelectedApiId } =
+    useUiStore();
+  const [loginOpen, setLoginOpen] = useState(false);
+
+  const userRole = (session?.user as { role?: string })?.role;
+  const isAdmin = userRole === "ADMIN" || userRole === "SUPERADMIN";
+
+  const handleEnterApp = () => {
+    if (session) {
+      setAppMode("app");
+    } else {
+      setLoginOpen(true);
+    }
+  };
+
+  const handleLoginSuccess = () => {
+    setAppMode("app");
+  };
+
+  // ─── Landing Page ─────────────────────────────────────
+  if (appMode === "landing") {
+    return (
+      <>
+        <LandingPage onEnter={handleEnterApp} />
+        <LoginModal
+          open={loginOpen}
+          onOpenChange={setLoginOpen}
+          onSuccess={handleLoginSuccess}
+        />
+      </>
+    );
+  }
+
+  // ─── Loading ──────────────────────────────────────────
+  if (status === "loading") {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 bg-background">
+        <div className="flex size-12 items-center justify-center rounded-xl bg-primary animate-pulse">
+          <Shield className="size-6 text-primary-foreground" />
+        </div>
+        <div className="flex items-center gap-2 text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+          <span className="text-sm">Chargement...</span>
+        </div>
+      </div>
+    );
+  }
+
+  // ─── Not Authenticated ────────────────────────────────
+  if (!session) {
+    return (
+      <>
+        <Header />
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+          <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-center">
+            <div className="flex size-16 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500/10 to-teal-500/10">
+              <Shield className="size-8 text-emerald-500" />
+            </div>
+            <div className="space-y-2">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                Connexion requise
+              </h1>
+              <p className="text-muted-foreground max-w-md">
+                Connectez-vous pour accéder à votre espace API Vault Pro et gérer vos APIs.
+              </p>
+            </div>
+            <Button
+              onClick={() => setLoginOpen(true)}
+              size="lg"
+              className="bg-gradient-to-r from-emerald-600 to-teal-600 text-white shadow-lg shadow-emerald-500/25 hover:from-emerald-500 hover:to-teal-500"
+            >
+              Se connecter
+            </Button>
+          </div>
+        </main>
+        <Footer />
+        <LoginModal
+          open={loginOpen}
+          onOpenChange={setLoginOpen}
+          onSuccess={handleLoginSuccess}
+        />
+      </>
+    );
+  }
+
+  // ─── Admin Guard ──────────────────────────────────────
+  if ((activeTab === "admin" || activeTab === "ibm") && !isAdmin) {
+    return (
+      <div className="min-h-screen flex flex-col">
+        <Header />
+        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+          <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-center">
+            <div className="flex size-16 items-center justify-center rounded-2xl bg-red-500/10">
+              <Shield className="size-8 text-red-500" />
+            </div>
+            <div className="space-y-2">
+              <h1 className="text-2xl font-bold tracking-tight">
+                Accès restreint
+              </h1>
+              <p className="text-muted-foreground max-w-md">
+                {activeTab === "ibm"
+                  ? "La gestion IBM Cloud Private est réservée aux administrateurs."
+                  : "Cette section est réservée aux administrateurs. Vous n'avez pas les permissions nécessaires."}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              onClick={() => useUiStore.getState().setActiveTab("dashboard")}
+            >
+              Retour au tableau de bord
+            </Button>
+          </div>
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  // ─── Main App ─────────────────────────────────────────
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Header />
+      <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <AnimatePresence mode="wait">
+          {selectedApiId ? (
+            <motion.div
+              key={`detail-${selectedApiId}`}
+              variants={pageVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+            >
+              <ApiDetail
+                apiId={selectedApiId}
+                onBack={() => setSelectedApiId(null)}
+              />
+            </motion.div>
+          ) : activeTab === "dashboard" ? (
+            <motion.div key="dashboard" variants={pageVariants} initial="initial" animate="animate" exit="exit">
+              <DashboardStats />
+            </motion.div>
+          ) : activeTab === "vodi" ? (
+            <motion.div key="vodi" variants={pageVariants} initial="initial" animate="animate" exit="exit" className="-mx-4 sm:-mx-6 lg:-mx-8">
+              <VodiChat />
+            </motion.div>
+          ) : activeTab === "ibm" ? (
+            <motion.div key="ibm" variants={pageVariants} initial="initial" animate="animate" exit="exit">
+              <IbmCloudPanel />
+            </motion.div>
+          ) : activeTab === "admin" ? (
+            <motion.div key="admin" variants={pageVariants} initial="initial" animate="animate" exit="exit">
+              <AdminDashboard />
+            </motion.div>
+          ) : activeTab === "library" ? (
+            <motion.div key="library" variants={pageVariants} initial="initial" animate="animate" exit="exit">
+              <ApiLibraryGrid />
+            </motion.div>
+          ) : activeTab === "discover" ? (
+            <motion.div key="discover" variants={pageVariants} initial="initial" animate="animate" exit="exit">
+              <DiscoveryPanel />
+            </motion.div>
+          ) : activeTab === "submit" ? (
+            <motion.div key="submit" variants={pageVariants} initial="initial" animate="animate" exit="exit">
+              <ApiSubmitForm />
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
+      </main>
+      <Footer />
+    </div>
+  );
+}
